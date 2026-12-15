@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal } from '@angular/core'
+import { Component, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { LucideAngularModule } from 'lucide-angular'
@@ -27,6 +27,14 @@ export class DishFormComponent implements OnInit {
   restaurantId: string = ''
   loading = signal(false)
   error = signal<string | null>(null)
+  fieldErrors = signal<{ name?: string; price?: string }>({})
+  ingredientError = signal<string | null>(null)
+  /** Mensaje para lectores de pantalla (región aria-live). */
+  announcement = signal('')
+
+  private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput')
+  private readonly priceInput = viewChild<ElementRef<HTMLInputElement>>('priceInput')
+  private readonly newIngredientSelect = viewChild<ElementRef<HTMLSelectElement>>('newIngredientSelect')
 
   categories: DishCategory[] = ['entrante', 'principal', 'postre', 'bebida']
 
@@ -95,20 +103,70 @@ export class DishFormComponent implements OnInit {
   }
 
   addIngredient(): void {
-    if (!this.newIngredientId || this.newIngredientQty <= 0) return
-    const exists = this.form.ingredients.find(i => i.ingredientId === this.newIngredientId)
-    if (exists) return
+    this.ingredientError.set(null)
+    let message: string | null = null
+    if (!this.newIngredientId) {
+      message = 'Selecciona un ingrediente para añadirlo.'
+    } else if (!(this.newIngredientQty > 0)) {
+      message = 'La cantidad debe ser mayor que 0.'
+    } else if (this.form.ingredients.some(i => i.ingredientId === this.newIngredientId)) {
+      message = 'Ese ingrediente ya está en el plato.'
+    }
+    if (message) {
+      this.ingredientError.set(message)
+      this.announce(message)
+      return
+    }
 
+    const name = this.getIngredientName(this.newIngredientId)
     this.form.ingredients = [
       ...this.form.ingredients,
       { ingredientId: this.newIngredientId, quantity: this.newIngredientQty }
     ]
     this.newIngredientId = ''
     this.newIngredientQty = 1
+    this.announce(`Ingrediente añadido: ${name}.`)
+  }
+
+  /** Enter en la cantidad añade el ingrediente en vez de enviar el formulario. */
+  onQtyEnter(event: Event): void {
+    event.preventDefault()
+    this.addIngredient()
   }
 
   removeIngredient(ingredientId: string): void {
+    const name = this.getIngredientName(ingredientId)
     this.form.ingredients = this.form.ingredients.filter(i => i.ingredientId !== ingredientId)
+    this.announce(`Ingrediente quitado: ${name}.`)
+    // El botón pulsado desaparece del DOM: devolvemos el foco a un sitio con sentido.
+    this.newIngredientSelect()?.nativeElement.focus()
+  }
+
+  private announce(message: string): void {
+    // Vaciar antes permite repetir el mismo mensaje y que se vuelva a anunciar.
+    this.announcement.set('')
+    setTimeout(() => this.announcement.set(message), 50)
+  }
+
+  private validate(): boolean {
+    const errors: { name?: string; price?: string } = {}
+    if (!this.form.name?.trim()) {
+      errors.name = 'Escribe el nombre del plato.'
+    }
+    const price = this.form.price as number | null
+    if (price === null || price === undefined || Number.isNaN(price)) {
+      errors.price = 'Escribe el precio del plato.'
+    } else if (price < 0) {
+      errors.price = 'El precio no puede ser negativo.'
+    }
+    this.fieldErrors.set(errors)
+
+    if (errors.name) {
+      this.nameInput()?.nativeElement.focus()
+    } else if (errors.price) {
+      this.priceInput()?.nativeElement.focus()
+    }
+    return !errors.name && !errors.price
   }
 
   getIngredientName(ingredientId: string): string {
@@ -117,7 +175,9 @@ export class DishFormComponent implements OnInit {
   }
 
   async onSubmit(): Promise<void> {
+    if (this.loading()) return
     this.error.set(null)
+    if (!this.validate()) return
     this.loading.set(true)
     try {
       if (this.isEditing && this.dishId) {
