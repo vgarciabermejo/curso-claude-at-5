@@ -26,6 +26,7 @@
           type="text"
           class="form-control"
           [(ngModel)]="form.name"
+          (ngModelChange)="clearFieldError('name')"
           name="name"
           required
           autocomplete="off"
@@ -46,6 +47,7 @@
           type="number"
           class="form-control"
           [(ngModel)]="form.price"
+          (ngModelChange)="clearFieldError('price')"
           name="price"
           required
           min="0"
@@ -120,6 +122,7 @@
             id="new-ingredient"
             class="form-control"
             [(ngModel)]="newIngredientId"
+            (ngModelChange)="ingredientError.set(null)"
             [ngModelOptions]="{ standalone: true }"
             [attr.aria-invalid]="ingredientError() ? true : null"
             [attr.aria-describedby]="ingredientError() ? 'new-ingredient-error' : null"
@@ -137,6 +140,7 @@
             type="number"
             class="form-control qty-input"
             [(ngModel)]="newIngredientQty"
+            (ngModelChange)="ingredientError.set(null)"
             [ngModelOptions]="{ standalone: true }"
             min="0"
             step="any"

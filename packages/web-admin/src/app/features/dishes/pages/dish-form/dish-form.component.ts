@@ -148,6 +148,12 @@ export class DishFormComponent implements OnInit {
     setTimeout(() => this.announcement.set(message), 50)
   }
 
+  /** El error de un campo desaparece en cuanto el usuario lo corrige. */
+  clearFieldError(field: 'name' | 'price'): void {
+    if (!this.fieldErrors()[field]) return
+    this.fieldErrors.update(({ [field]: _, ...rest }) => rest)
+  }
+
   private validate(): boolean {
     const errors: { name?: string; price?: string } = {}
     if (!this.form.name?.trim()) {
