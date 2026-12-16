@@ -1,113 +1,95 @@
 ---
-description: Crea un commit siguiendo la especificación Conventional Commits
-argument-hint: "[pista opcional sobre tipo, scope o contenido del commit]"
+description: Crea un commit siguiendo la especificación de Conventional Commits
+argument-hint: [descripción opcional o pista del tipo/scope]
 allowed-tools: Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git branch:*), Bash(git add:*), Bash(git commit:*), Bash(git rev-parse:*), Bash(echo:*)
 ---
 
 # Commit con Conventional Commits
 
-Crea **un commit** de los cambios actuales siguiendo [Conventional Commits 1.0.0](https://www.conventionalcommits.org/es/v1.0.0/).
+Crea un commit de los cambios actuales siguiendo la especificación [Conventional Commits 1.0.0](https://www.conventionalcommits.org/es/v1.0.0/).
 
-## Contexto actual
+Pista del usuario (opcional): $ARGUMENTS
 
-- Estado: !`git status --short || echo "el repositorio no está inicializado"`
-- Rama: !`git branch --show-current || echo "el repositorio no está inicializado"`
-- Cambios en staging: !`git diff --cached || echo "el repositorio no está inicializado"`
-- Cambios sin stagear: !`git diff || echo "el repositorio no está inicializado"`
-- Últimos commits (para imitar el estilo): !`git log --oneline -10 || echo "el repositorio no está inicializado"`
+## Contexto
 
-Si alguna de las líneas anteriores dice "el repositorio no está inicializado", ese comando git falló
-(no es un repo, o aún no tiene commits). Comprueba el motivo real con `git status` / `git rev-parse`
-y decide qué hacer: por ejemplo, seguir sin historial de referencia para el estilo si solo faltan
-commits, o avisar al usuario si no hay repositorio.
+Si alguno de los comandos siguientes falla, su salida será el texto por defecto "el repositorio no está inicializado".
 
-Pista del usuario (puede estar vacía): $ARGUMENTS
+- Estado: !`git status --short 2>/dev/null || echo "el repositorio no está inicializado"`
+- Rama actual: !`git branch --show-current 2>/dev/null || echo "el repositorio no está inicializado"`
+- Cambios en staging: !`git diff --cached 2>/dev/null || echo "el repositorio no está inicializado"`
+- Cambios sin stagear: !`git diff 2>/dev/null || echo "el repositorio no está inicializado"`
+- Últimos commits (para seguir el estilo del repo): !`git log --oneline -10 2>/dev/null || echo "el repositorio no está inicializado"`
 
-## Proceso
+## Pasos
 
-1. **Decide qué entra en el commit.**
-   - Si hay cambios en staging, commitea solo eso.
-   - Si no hay nada en staging, añade con `git add` los ficheros relevantes **por nombre** (nunca `git add -A` ni `git add .`).
-   - No incluyas ficheros que puedan contener secretos (`.env`, credenciales) ni artefactos generados (`resttek.db`, `node_modules`, `dist`). Si los ves, avisa al usuario.
-   - Si los cambios mezclan propósitos distintos (p. ej. una feature y un fix no relacionados), propón dividirlos en varios commits y haz el primero.
-   - Si no hay cambios, díselo al usuario y termina.
+1. Si el contexto contiene "el repositorio no está inicializado", confirma con `git rev-parse --is-inside-work-tree` (el fallo de `git log` también puede deberse a que aún no hay commits, no a que falte el repositorio). Si realmente no hay repositorio, decide tú qué hacer según el caso:
+   - Si el usuario pide expresamente un commit inicial o la creación del repositorio (por ejemplo en `$ARGUMENTS`), ejecuta `git init -b main` y continúa con el commit.
+   - En cualquier otro caso, avisa al usuario de que el repositorio no está inicializado, pregunta si quiere que lo inicialices y detente hasta que responda.
+2. Analiza los cambios. Si hay cambios en staging, commitea solo esos. Si no hay ninguno, revisa los cambios sin stagear y añade con `git add <ficheros>` únicamente los relacionados con un mismo propósito. Nunca uses `git add -A` ni `git add .` a ciegas.
+3. No incluyas ficheros que puedan contener secretos (`.env`, credenciales, claves) ni ficheros excluidos por `.gitignore` (`node_modules/`, `data/`). Si los detectas, avisa al usuario.
+4. Si los cambios mezclan propósitos distintos (por ejemplo una feature y un fix no relacionados), propón dividirlos en varios commits y hazlos por separado.
+5. Antes de hacer el commit, muestra el mensaje que has preparado al usuario, y preguntale con la tool `askUserQuestion` si le parece bien. Si te dice que no, entonces preparas otro mensaje y le vuelves a preguntar. Cuando acepte el que le muestras, entonces continua con los siguientes pasos.
 
-2. **Redacta el mensaje** con este formato:
+6. Redacta el mensaje y crea el commit.
+7. Muestra el resultado con `git log -1 --stat`. No hagas `git push` salvo que el usuario lo pida.
 
-   ```
-   <tipo>(<scope>)<!>: <descripción>
+## Formato del mensaje
 
-   <cuerpo opcional>
+```
+<tipo>[scope opcional][!]: <descripción>
 
-   <pie(s) opcional(es)>
-   ```
+[cuerpo opcional]
 
-3. **Haz el commit** con `git commit -m` (usa varios `-m` o un heredoc para cuerpo y pies). Después ejecuta `git status` y `git log -1` para confirmar y muestra el resultado.
+[pie(s) opcional(es)]
+```
 
-## Tipos permitidos
+### Tipos permitidos
 
-| Tipo       | Uso                                                              |
+| Tipo       | Cuándo usarlo                                                    |
 | ---------- | ---------------------------------------------------------------- |
 | `feat`     | Nueva funcionalidad (SemVer MINOR)                               |
 | `fix`      | Corrección de un bug (SemVer PATCH)                              |
-| `docs`     | Solo documentación (`README.md`, `docs/`, `CLAUDE.md`)           |
-| `style`    | Formato sin cambio de lógica (espacios, comas, CSS menor)        |
-| `refactor` | Cambio de código que no arregla bug ni añade funcionalidad       |
+| `docs`     | Solo documentación (README, `docs/`, CLAUDE.md)                  |
+| `style`    | Formato que no afecta al significado (espacios, comas)           |
+| `refactor` | Cambio de código que ni corrige un bug ni añade funcionalidad    |
 | `perf`     | Mejora de rendimiento                                            |
 | `test`     | Añadir o corregir tests                                          |
-| `build`    | Dependencias, `package.json`, configuración de build             |
-| `ci`       | Configuración de CI/CD                                           |
-| `chore`    | Tareas de mantenimiento que no tocan código de producción ni tests (p. ej. `scripts/`) |
+| `build`    | Sistema de build o dependencias (`package.json`, `npm install`)  |
+| `ci`       | Configuración de integración continua                            |
+| `chore`    | Tareas de mantenimiento que no tocan código de la app            |
 | `revert`   | Revierte un commit anterior                                      |
 
-## Scope
+### Reglas
 
-Opcional, en minúsculas y entre paréntesis. Usa el paquete o área afectada:
+- Descripción en español, en imperativo y minúscula inicial, sin punto final, de 72 caracteres como máximo (incluyendo el prefijo). Ejemplo: `feat(vendehumos): añade filtro por categoría`.
+- `scope` opcional, en minúsculas y entre paréntesis, con la zona afectada: una entidad (`vendehumos`), una capa (`routes`, `middlewares`, `controllers`, `services`, `repositories`, `models`) o `db`, `docs`, `deps`. Omítelo si el cambio es transversal.
+- El cuerpo, si hace falta, va separado por una línea en blanco y explica el **qué y el porqué**, no el cómo. Líneas de 100 caracteres como máximo.
+- Cambios incompatibles (breaking changes): añade `!` tras el tipo/scope (`feat(api)!: ...`) y/o un pie `BREAKING CHANGE: <descripción>`. Por ejemplo, un cambio en el contrato de un endpoint que obligue a actualizar el `README.md`.
+- Pies en formato `Token: valor` (por ejemplo `Refs: #123`, `Closes: #45`).
+- Si el usuario ha dado una pista en `$ARGUMENTS`, úsala para elegir tipo, scope o descripción, pero verifica que concuerde con el diff real.
+- Un commit = un tipo. Si dudas entre dos tipos, es señal de que hay que dividir el commit.
 
-- Paquetes: `api`, `web-admin`, `web-empleados`, `web-clientes`, `web-shared`
-- Áreas transversales: `docs`, `scripts`, `deps`
-- Dentro de la API puedes afinar con el dominio: `api/order`, `api/employee`, `api/dish`, etc.
+### Pie de atribución
 
-Omite el scope si el cambio abarca varios paquetes sin un foco claro.
+Termina siempre el mensaje con la línea de atribución indicada en las instrucciones de la sesión (`Co-Authored-By: ...`), separada del resto por una línea en blanco.
 
-## Reglas del mensaje
+## Cómo crear el commit
 
-- **Descripción**: en español, modo imperativo o infinitivo coherente con el historial (`añade`, `corrige`, `elimina`), en minúsculas, **sin punto final** y de **máximo 72 caracteres** en la primera línea.
-- Describe el **porqué** o el efecto, no una lista de ficheros tocados.
-- **Cuerpo** (opcional): separado por una línea en blanco; explica motivación y contraste con el comportamiento anterior. Ajusta a ~100 caracteres por línea.
-- **Breaking changes**: añade `!` tras el tipo/scope (`feat(api)!: ...`) **y** un pie `BREAKING CHANGE: <qué se rompe y cómo migrar>`.
-- **Pies**: referencias a issues como `Closes #123` o `Refs #45`.
-- Un commit = un propósito. Elige el tipo que mejor describa el cambio principal.
-- No uses `--no-verify`, no hagas `--amend` ni `push` salvo que el usuario lo pida explícitamente.
-- Mantén las atribuciones/trailers que indiquen las instrucciones de la sesión.
+Pasa el mensaje con un heredoc para respetar los saltos de línea:
 
-## Ejemplos
+```bash
+git commit -m "$(cat <<'EOF'
+feat(vendehumos): añade filtro por categoría
 
-```
-feat(api/order): permite cancelar un pedido pendiente
-```
+Permite filtrar el listado por `categoria` manteniendo la paginación.
 
-```
-fix(web-empleados): evita duplicar el polling al reabrir la vista de cocina
-
-El intervalo se creaba en cada navegación y no se limpiaba en ngOnDestroy.
+Co-Authored-By: ...
+EOF
+)"
 ```
 
-```
-refactor(api)!: renombra el rol gerente a manager en las respuestas
+## Restricciones
 
-BREAKING CHANGE: el campo `role` devuelve `manager` en lugar de `gerente`.
-Closes #42
-```
-
-```
-docs: documenta el proceso de seed en el README
-```
-
-```
-build(deps): actualiza Angular a 21.1
-```
-
-## Si $ARGUMENTS no está vacío
-
-Úsalo como orientación para el tipo, el scope o el contenido de la descripción, pero verifica que concuerde con el diff real. Si no concuerda, prevalece el diff y menciona la discrepancia.
+- No uses `--no-verify`, `--amend` ni `git push --force`, ni modifiques la configuración de git.
+- Si un hook de pre-commit falla, corrige la causa y crea un commit nuevo; no lo saltes.
+- Si no hay cambios que commitear, dilo y no crees un commit vacío.
